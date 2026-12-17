@@ -219,6 +219,9 @@ rag.llm.ollama.faq.thinking.budget=1
 rag.llm.ollama.faq.max.tokens=8192
 ```
 
+`summary.*` applies to the chat's document summarization. The AI summary
+(`POST /api/v2/search/summary`) reads `rag.llm.ollama.searchsummary.*` instead.
+
 The `thinking.budget` parameter controls the Ollama `think` flag as a boolean:
 - `0` — disable thinking (`think: false`); the default for every prompt type
 - Any positive value — enable thinking (`think: true`)
