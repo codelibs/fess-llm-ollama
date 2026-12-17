@@ -89,7 +89,7 @@ settings), update the override to match.
 ### Per-prompt-type config keys
 
 Each prompt type (`intent`, `evaluation`, `unclear`, `noresults`, `docnotfound`,
-`direct`, `faq`, `answer`, `summary`, `queryregeneration`) supports the
+`direct`, `faq`, `answer`, `summary`, `searchsummary`, `queryregeneration`) supports the
 following per-type overrides via `fess_config.properties`:
 
 - `rag.llm.ollama.<type>.thinking.budget` — boolean form (`0` ⇒ `think: false`, `>0` ⇒ `think: true`); the hardcoded default is `0` for every type
