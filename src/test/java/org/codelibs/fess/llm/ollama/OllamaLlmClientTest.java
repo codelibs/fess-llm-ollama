@@ -1231,6 +1231,17 @@ public class OllamaLlmClientTest extends UnitFessTestCase {
     // --- applyPromptTypeParams config-key tests ---
 
     @Test
+    public void test_applyPromptTypeParams_searchsummaryBuildsTheSameRequestAsSummary() {
+        // "searchsummary" is the prompt type of Fess core's AI summary (POST /api/v2/search/summary).
+        final LlmChatRequest summary = new LlmChatRequest().addUserMessage("hello");
+        client.applyPromptTypeParams(summary, "summary");
+        final LlmChatRequest searchSummary = new LlmChatRequest().addUserMessage("hello");
+        client.applyPromptTypeParams(searchSummary, "searchsummary");
+        assertEquals(Integer.valueOf(0), searchSummary.getThinkingBudget());
+        assertEquals(client.buildRequestBody(summary, true), client.buildRequestBody(searchSummary, true));
+    }
+
+    @Test
     public void test_applyPromptTypeParams_thinkingBudgetFromConfig() {
         final List<String> queriedPrimary = new ArrayList<>();
         final TestableOllamaLlmClient localClient = new TestableOllamaLlmClient() {
