@@ -69,7 +69,7 @@ exponential backoff starting at `rag.llm.ollama.retry.base.delay.ms` (default
 (<https://docs.ollama.com/api/errors>) and covers Ollama Cloud rate limits.
 Other `4xx` is treated as a configuration error. When the attempts run out, the
 `LlmException` carries `rate_limit` (last status `429`) or `service_unavailable` (`5xx`);
-failures before any response stay `connection_error`. Streaming retries only the
+a connect or read timeout is `timeout` and any other transport failure `connection_error`. Streaming retries only the
 initial connect — once the NDJSON body starts flowing, partial-stream errors
 (transport failures **or** in-stream `{"error": "..."}` payloads) propagate
 immediately to `LlmStreamCallback.onError(...)`. A body that ends without the final

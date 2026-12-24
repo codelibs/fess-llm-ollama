@@ -18,6 +18,7 @@ package org.codelibs.fess.llm.ollama;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -360,7 +361,7 @@ public class OllamaLlmClient extends AbstractLlmClient {
                         // callback, so another attempt would replay the answer from its start.
                         logger.warn("[LLM:OLLAMA] Stream interrupted after the response body started. url={}, error={}",
                                 CredentialUrlUtil.maskCredentialInUrl(url), e.getMessage(), e);
-                        throw new LlmException("Ollama stream was interrupted", LlmException.ERROR_CONNECTION, e);
+                        throw new LlmException("Ollama stream was interrupted", resolveFailureErrorCode(e), e);
                     }
                     return null;
                 }
@@ -1047,7 +1048,7 @@ public class OllamaLlmClient extends AbstractLlmClient {
      * Resolves the error code for a call that failed without an {@link LlmException}. When the
      * retry budget ran out on a retryable HTTP status, the status says what went wrong: {@code 429}
      * is {@code rate_limit} and a {@code 5xx} is {@code service_unavailable}. Anything else
-     * (DNS, TCP, TLS, read failures) is {@code connection_error}.
+     * is classified by {@link #transportErrorCode(Throwable)}.
      *
      * @param e the failure.
      * @return the {@link LlmException} error code.
@@ -1056,7 +1057,7 @@ public class OllamaLlmClient extends AbstractLlmClient {
         if (e.getCause() instanceof final RetryableHttpException retryable) {
             return retryable.statusCode == 429 ? LlmException.ERROR_RATE_LIMIT : LlmException.ERROR_SERVICE_UNAVAILABLE;
         }
-        return LlmException.ERROR_CONNECTION;
+        return transportErrorCode(e);
     }
 
     /**
@@ -1218,4 +1219,23 @@ public class OllamaLlmClient extends AbstractLlmClient {
         }
     }
 
+    /**
+     * Returns the error code of a call that failed in transport: {@code timeout} when the failure, or one of
+     * its causes, is a timeout, {@code connection_error} otherwise (DNS, TCP, TLS, dropped connection).
+     *
+     * @param e the failure.
+     * @return the {@link LlmException} error code.
+     */
+    static String transportErrorCode(final Throwable e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            // SocketTimeoutException is an InterruptedIOException; HttpClient's connect timeout is listed for clarity
+            if (t instanceof InterruptedIOException || t instanceof ConnectTimeoutException) {
+                return LlmException.ERROR_TIMEOUT;
+            }
+            if (t.getCause() == t) {
+                break;
+            }
+        }
+        return LlmException.ERROR_CONNECTION;
+    }
 }

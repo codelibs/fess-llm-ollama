@@ -1575,8 +1575,35 @@ public class OllamaLlmClientTest extends UnitFessTestCase {
                 fail("expected LlmException");
             } catch (final LlmException e) {
                 assertTrue("cause should be the read timeout: " + e.getCause(), e.getCause() instanceof java.net.SocketTimeoutException);
+                assertEquals(LlmException.ERROR_TIMEOUT, e.getErrorCode());
             }
             assertEquals("a read timeout must not be retried", 1, server.getRequestCount());
+        } finally {
+            server.shutdown();
+        }
+    }
+
+    @Test
+    public void test_streamChat_readTimeoutMidStreamIsReportedAsTimeout() throws Exception {
+        final MockWebServer server = new MockWebServer();
+        // the headers arrive, the body does not within the response timeout
+        server.enqueue(new MockResponse().addHeader("Content-Type", "application/x-ndjson")
+                .setBody("{\"done\":true}\n")
+                .setBodyDelay(3, java.util.concurrent.TimeUnit.SECONDS));
+        server.start();
+        try {
+            final TestableOllamaLlmClient localClient = new TestableOllamaLlmClient();
+            localClient.setTestTimeout(500);
+            localClient.setTestApiUrl(server.url("/").toString().replaceAll("/$", ""));
+            localClient.initHttpClient();
+            final LlmChatRequest request = new LlmChatRequest();
+            request.setMessages(List.of(new LlmMessage("user", "hi")));
+            try {
+                localClient.streamChat(request, (content, done) -> {});
+                fail("expected LlmException");
+            } catch (final LlmException e) {
+                assertEquals(LlmException.ERROR_TIMEOUT, e.getErrorCode());
+            }
         } finally {
             server.shutdown();
         }
@@ -1603,6 +1630,7 @@ public class OllamaLlmClientTest extends UnitFessTestCase {
                 fail("expected LlmException");
             } catch (final LlmException e) {
                 assertTrue("cause should be the read timeout: " + e.getCause(), e.getCause() instanceof java.net.SocketTimeoutException);
+                assertEquals(LlmException.ERROR_TIMEOUT, e.getErrorCode());
             }
             assertEquals("a read timeout must not be retried", 1, server.getRequestCount());
         } finally {
