@@ -45,6 +45,7 @@ import org.apache.hc.core5.http.io.entity.StringEntity;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.llm.AbstractLlmClient;
 import org.codelibs.fess.llm.LlmChatRequest;
 import org.codelibs.fess.llm.LlmChatResponse;
@@ -1031,7 +1032,7 @@ public class OllamaLlmClient extends AbstractLlmClient {
      * code is retryable (per {@link #isRetryableStatus(int)}). Caught by
      * {@link #executeWithRetry(String, HttpCall)}; never escapes the client.
      */
-    static final class RetryableHttpException extends RuntimeException {
+    static final class RetryableHttpException extends FessSystemException {
         private static final long serialVersionUID = 1L;
         final int statusCode;
         final String reason;
