@@ -37,6 +37,7 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.embedding.AbstractEmbeddingClient;
 import org.codelibs.fess.embedding.EmbeddingException;
+import org.codelibs.fess.embedding.RetryableEmbeddingException;
 import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.ollama.OllamaUrlUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
@@ -419,7 +420,9 @@ public class OllamaEmbeddingClient extends AbstractEmbeddingClient {
      * @param operation log label, e.g. {@code "embedDocuments"} or {@code "embedQuery"}
      * @param texts the texts to embed, in the form to send as-is to the API
      * @return the parsed vectors, one per input text, in the same order
-     * @throws EmbeddingException if the provider call fails or returns an unusable response
+     * @throws RetryableEmbeddingException if the provider could not be reached, kept failing with a retryable status,
+     *         or rejected the caller or the model (see {@link #isProviderRejection(int)})
+     * @throws EmbeddingException if the provider call otherwise fails or returns an unusable response
      */
     private List<float[]> callEmbedApi(final String operation, final List<String> texts) {
         if (texts == null || texts.isEmpty()) {
@@ -450,7 +453,11 @@ public class OllamaEmbeddingClient extends AbstractEmbeddingClient {
                         }
                         logger.warn("[Embedding:OLLAMA] API error. url={}, statusCode={}, message={}",
                                 CredentialUrlUtil.maskCredentialInUrl(url), statusCode, response.getReasonPhrase());
-                        throw new EmbeddingException("Ollama API error: " + statusCode + " " + response.getReasonPhrase());
+                        final String message = "Ollama API error: " + statusCode + " " + response.getReasonPhrase();
+                        if (isProviderRejection(statusCode)) {
+                            throw new RetryableEmbeddingException(message);
+                        }
+                        throw new EmbeddingException(message);
                     }
                     String responseBody;
                     try {
@@ -469,6 +476,11 @@ public class OllamaEmbeddingClient extends AbstractEmbeddingClient {
         } catch (final Exception e) {
             logger.warn("[Embedding:OLLAMA] Failed to call Ollama embed API. url={}, error={}", CredentialUrlUtil.maskCredentialInUrl(url),
                     e.getMessage(), e);
+            // An I/O failure (refused, closed without a response, timed out, retries exhausted) says nothing
+            // about the texts, so the chunk job must leave the documents pending.
+            if (e instanceof IOException) {
+                throw new RetryableEmbeddingException("Failed to call Ollama embed API", e);
+            }
             throw new EmbeddingException("Failed to call Ollama embed API", e);
         }
     }
@@ -825,6 +837,19 @@ public class OllamaEmbeddingClient extends AbstractEmbeddingClient {
      */
     static boolean isRetryableStatus(final int statusCode) {
         return statusCode == 429 || statusCode == 500 || statusCode == 502 || statusCode == 503 || statusCode == 504;
+    }
+
+    /**
+     * Whether a status rejects the caller or the model rather than the texts: {@code 401} or
+     * {@code 403} from a proxy in front of Ollama, or {@code 404} for a model that is not there (or a
+     * wrong path). The same texts can be embedded once that is fixed, so it is not a document failure.
+     * It is not retried here: another attempt gets the same answer.
+     *
+     * @param statusCode the HTTP status code
+     * @return true when the failure lies with the provider or its configuration
+     */
+    private static boolean isProviderRejection(final int statusCode) {
+        return statusCode == 401 || statusCode == 403 || statusCode == 404;
     }
 
     /**
