@@ -37,6 +37,7 @@ import org.apache.logging.log4j.Logger;
 import org.codelibs.core.lang.StringUtil;
 import org.codelibs.fess.embedding.AbstractEmbeddingClient;
 import org.codelibs.fess.embedding.EmbeddingException;
+import org.codelibs.fess.exception.FessSystemException;
 import org.codelibs.fess.ollama.OllamaUrlUtil;
 import org.codelibs.fess.util.CredentialUrlUtil;
 
@@ -803,7 +804,7 @@ public class OllamaEmbeddingClient extends AbstractEmbeddingClient {
      * response status code is retryable. Caught by
      * {@link #executeWithRetry(String, HttpCall)}; never escapes the client.
      */
-    static final class RetryableHttpException extends RuntimeException {
+    static final class RetryableHttpException extends FessSystemException {
         private static final long serialVersionUID = 1L;
         final int statusCode;
         final String reason;
