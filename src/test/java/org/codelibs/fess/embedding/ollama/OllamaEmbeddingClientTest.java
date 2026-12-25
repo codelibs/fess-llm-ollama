@@ -31,6 +31,7 @@ import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.core.config.Property;
 import org.codelibs.core.timer.TimeoutTask;
 import org.codelibs.fess.embedding.EmbeddingException;
+import org.codelibs.fess.embedding.RetryableEmbeddingException;
 import org.codelibs.fess.mylasta.direction.FessConfig;
 import org.codelibs.fess.ollama.OllamaUrlUtil;
 import org.codelibs.fess.unit.LogCapturingAppender;
@@ -438,11 +439,60 @@ public class OllamaEmbeddingClientTest extends UnitFessTestCase {
 
             try {
                 client.embedDocuments(List.of("chunk"));
-                fail("expected EmbeddingException");
-            } catch (final EmbeddingException e) {
-                // expected
+                fail("expected RetryableEmbeddingException");
+            } catch (final RetryableEmbeddingException e) {
+                // expected: a missing model is not a fault of the documents
             }
             assertEquals("404 must not be retried", 1, server.getRequestCount());
+        } finally {
+            server.shutdown();
+        }
+    }
+
+    @Test
+    public void test_embedDocuments_rejectedCallerIsRetryableAnd400IsNot() throws Exception {
+        final MockWebServer server = new MockWebServer();
+        try {
+            server.start();
+            client.setTestApiUrl(server.url("/").toString().replaceAll("/$", ""));
+            client.setTestDimension(3);
+            client.initHttpClient();
+
+            for (final int status : new int[] { 400, 401, 403 }) {
+                server.enqueue(new MockResponse().setResponseCode(status));
+                try {
+                    client.embedDocuments(List.of("chunk"));
+                    fail("expected EmbeddingException on " + status);
+                } catch (final EmbeddingException e) {
+                    assertEquals("status " + status, status != 400, e instanceof RetryableEmbeddingException);
+                }
+            }
+            assertEquals("neither is retried", 3, server.getRequestCount());
+        } finally {
+            server.shutdown();
+        }
+    }
+
+    @Test
+    public void test_embedDocuments_connectionClosedWithoutResponseIsRetryable() throws Exception {
+        final MockWebServer server = new MockWebServer();
+        try {
+            server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+            server.enqueue(new MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AFTER_REQUEST));
+            server.start();
+            client.setTestApiUrl(server.url("/").toString().replaceAll("/$", ""));
+            client.setTestDimension(3);
+            client.setTestRetryMax(2);
+            client.setTestRetryBaseDelayMs(1L);
+            client.initHttpClient();
+
+            try {
+                client.embedDocuments(List.of("chunk"));
+                fail("expected RetryableEmbeddingException");
+            } catch (final RetryableEmbeddingException e) {
+                assertTrue(e.getCause() instanceof org.apache.hc.core5.http.NoHttpResponseException, "unexpected cause: " + e.getCause());
+            }
+            assertEquals(2, server.getRequestCount());
         } finally {
             server.shutdown();
         }
