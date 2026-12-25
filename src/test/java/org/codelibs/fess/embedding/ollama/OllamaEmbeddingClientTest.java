@@ -458,7 +458,7 @@ public class OllamaEmbeddingClientTest extends UnitFessTestCase {
             client.setTestDimension(3);
             client.initHttpClient();
 
-            for (final int status : new int[] { 400, 401, 403 }) {
+            for (final int status : new int[] { 400, 401, 402, 403 }) {
                 server.enqueue(new MockResponse().setResponseCode(status));
                 try {
                     client.embedDocuments(List.of("chunk"));
@@ -467,7 +467,7 @@ public class OllamaEmbeddingClientTest extends UnitFessTestCase {
                     assertEquals("status " + status, status != 400, e instanceof RetryableEmbeddingException);
                 }
             }
-            assertEquals("neither is retried", 3, server.getRequestCount());
+            assertEquals("neither is retried", 4, server.getRequestCount());
         } finally {
             server.shutdown();
         }
