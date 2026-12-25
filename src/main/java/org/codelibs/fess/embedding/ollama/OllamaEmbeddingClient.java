@@ -840,16 +840,17 @@ public class OllamaEmbeddingClient extends AbstractEmbeddingClient {
     }
 
     /**
-     * Whether a status rejects the caller or the model rather than the texts: {@code 401} or
-     * {@code 403} from a proxy in front of Ollama, or {@code 404} for a model that is not there (or a
-     * wrong path). The same texts can be embedded once that is fixed, so it is not a document failure.
-     * It is not retried here: another attempt gets the same answer.
+     * Whether a status rejects the caller or the model rather than the texts: {@code 401},
+     * {@code 402} (an empty balance) or {@code 403} from a proxy or gateway in front of Ollama, or
+     * {@code 404} for a model that is not there (or a wrong path). The same texts can be embedded once
+     * that is fixed, so it is not a document failure. It is not retried here: another attempt gets the
+     * same answer.
      *
      * @param statusCode the HTTP status code
      * @return true when the failure lies with the provider or its configuration
      */
     private static boolean isProviderRejection(final int statusCode) {
-        return statusCode == 401 || statusCode == 403 || statusCode == 404;
+        return statusCode == 401 || statusCode == 402 || statusCode == 403 || statusCode == 404;
     }
 
     /**
